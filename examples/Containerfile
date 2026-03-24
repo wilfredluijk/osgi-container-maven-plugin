@@ -1,0 +1,4 @@
+FROM eclipse-temurin:17-jre
+WORKDIR /opt/app
+COPY application.jar /opt/app/application.jar
+ENTRYPOINT ["java", "-jar", "/opt/app/application.jar"]

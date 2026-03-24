@@ -1,0 +1,16 @@
+{
+  "containers": [
+    {
+      "name": "orders",
+      "artifacts": [
+        "com.acme:orders-app:1.0.0",
+        "com.acme:orders-api:1.0.0"
+      ],
+      "imageTag": "acme/orders:latest",
+      "containerName": "orders",
+      "environment": {
+        "JAVA_OPTS": "-Xms256m -Xmx512m"
+      }
+    }
+  ]
+}
