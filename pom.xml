@@ -9,16 +9,17 @@
     <packaging>maven-plugin</packaging>
 
     <name>OSGi Container Maven Plugin</name>
-    <description>Build executable OSGi jars and Docker containers from JSON descriptors.</description>
+    <description>Build executable OSGi jars and container images from JSON descriptors.</description>
     <url>https://example.com/osgi-container-maven-plugin</url>
 
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <maven.compiler.release>17</maven.compiler.release>
+        <maven.compiler.release>11</maven.compiler.release>
         <maven.version>3.9.9</maven.version>
         <maven.plugin.tools.version>3.11.0</maven.plugin.tools.version>
         <maven.resolver.version>1.9.20</maven.resolver.version>
         <jackson.version>2.17.2</jackson.version>
+        <junixsocket.version>2.10.1</junixsocket.version>
         <junit.version>5.10.2</junit.version>
         <surefire.version>3.2.5</surefire.version>
     </properties>
@@ -50,6 +51,11 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.kohlschutter.junixsocket</groupId>
+            <artifactId>junixsocket-core</artifactId>
+            <version>${junixsocket.version}</version>
         </dependency>
 
         <dependency>

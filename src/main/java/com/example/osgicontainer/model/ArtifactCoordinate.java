@@ -4,19 +4,20 @@ import com.example.osgicontainer.json.ArtifactCoordinateDeserializer;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 @JsonDeserialize(using = ArtifactCoordinateDeserializer.class)
-public record ArtifactCoordinate(
-        String groupId,
-        String artifactId,
-        String version,
-        String classifier,
-        String extension) {
+public final class ArtifactCoordinate {
 
-    public ArtifactCoordinate {
-        groupId = require(groupId, "groupId");
-        artifactId = require(artifactId, "artifactId");
-        version = require(version, "version");
-        extension = extension == null || extension.isBlank() ? "jar" : extension;
-        classifier = classifier == null || classifier.isBlank() ? null : classifier;
+    private final String groupId;
+    private final String artifactId;
+    private final String version;
+    private final String classifier;
+    private final String extension;
+
+    public ArtifactCoordinate(String groupId, String artifactId, String version, String classifier, String extension) {
+        this.groupId = require(groupId, "groupId");
+        this.artifactId = require(artifactId, "artifactId");
+        this.version = require(version, "version");
+        this.extension = extension == null || extension.isBlank() ? "jar" : extension;
+        this.classifier = classifier == null || classifier.isBlank() ? null : classifier;
     }
 
     public static ArtifactCoordinate parse(String coordinate) {
@@ -25,13 +26,17 @@ public record ArtifactCoordinate(
         }
 
         String[] parts = coordinate.split(":");
-        return switch (parts.length) {
-            case 3 -> new ArtifactCoordinate(parts[0], parts[1], parts[2], null, "jar");
-            case 4 -> new ArtifactCoordinate(parts[0], parts[1], parts[3], null, parts[2]);
-            case 5 -> new ArtifactCoordinate(parts[0], parts[1], parts[4], parts[3], parts[2]);
-            default -> throw new IllegalArgumentException(
-                    "Unsupported artifact coordinate format. Expected g:a:v, g:a:ext:v, or g:a:ext:classifier:v");
-        };
+        switch (parts.length) {
+            case 3:
+                return new ArtifactCoordinate(parts[0], parts[1], parts[2], null, "jar");
+            case 4:
+                return new ArtifactCoordinate(parts[0], parts[1], parts[3], null, parts[2]);
+            case 5:
+                return new ArtifactCoordinate(parts[0], parts[1], parts[4], parts[3], parts[2]);
+            default:
+                throw new IllegalArgumentException(
+                        "Unsupported artifact coordinate format. Expected g:a:v, g:a:ext:v, or g:a:ext:classifier:v");
+        }
     }
 
     public String asMavenCoordinate() {
@@ -49,5 +54,25 @@ public record ArtifactCoordinate(
             throw new IllegalArgumentException(fieldName + " must not be blank");
         }
         return value;
+    }
+
+    public String groupId() {
+        return groupId;
+    }
+
+    public String artifactId() {
+        return artifactId;
+    }
+
+    public String version() {
+        return version;
+    }
+
+    public String classifier() {
+        return classifier;
+    }
+
+    public String extension() {
+        return extension;
     }
 }

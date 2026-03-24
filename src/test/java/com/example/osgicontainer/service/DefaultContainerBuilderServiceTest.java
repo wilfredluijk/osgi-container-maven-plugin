@@ -4,12 +4,11 @@ import com.example.osgicontainer.bnd.BndPackageRequest;
 import com.example.osgicontainer.bnd.ExecutableJarBuildException;
 import com.example.osgicontainer.bnd.ExecutableJarBuilder;
 import com.example.osgicontainer.config.BuildExecutionOptions;
-import com.example.osgicontainer.docker.DockerApiException;
 import com.example.osgicontainer.docker.DockerBuildContextRequest;
 import com.example.osgicontainer.docker.DockerBuildRequest;
-import com.example.osgicontainer.docker.DockerClient;
 import com.example.osgicontainer.docker.DockerContextPreparer;
 import com.example.osgicontainer.docker.DockerCreateRequest;
+import com.example.osgicontainer.engine.ContainerEngineClient;
 import com.example.osgicontainer.json.ContainerSpecReader;
 import com.example.osgicontainer.logging.PluginLogger;
 import com.example.osgicontainer.maven.ArtifactResolutionServiceException;
@@ -43,7 +42,7 @@ class DefaultContainerBuilderServiceTest {
         Path containerFile = Files.writeString(tempDir.resolve("Containerfile"), "FROM scratch");
         Path outputDirectory = tempDir.resolve("target");
         Path executableJar = Files.writeString(tempDir.resolve("application.jar"), "jar");
-        Path contextArchive = Files.writeString(tempDir.resolve("context.tar"), "tar");
+        Path contextDirectory = Files.createDirectory(tempDir.resolve("context"));
 
         ContainerDescriptor container = new ContainerDescriptor();
         container.setName("orders");
@@ -56,15 +55,15 @@ class DefaultContainerBuilderServiceTest {
 
         FakeArtifactResolver artifactResolver = new FakeArtifactResolver(tempDir.resolve("resolved.jar"));
         FakeExecutableJarBuilder executableJarBuilder = new FakeExecutableJarBuilder(executableJar);
-        FakeDockerContextPreparer dockerContextPreparer = new FakeDockerContextPreparer(contextArchive);
-        FakeDockerClient dockerClient = new FakeDockerClient();
+        FakeDockerContextPreparer dockerContextPreparer = new FakeDockerContextPreparer(contextDirectory);
+        FakeContainerEngineClient containerEngineClient = new FakeContainerEngineClient();
 
         DefaultContainerBuilderService service = new DefaultContainerBuilderService(
                 new StaticContainerSpecReader(spec),
                 artifactResolver,
                 executableJarBuilder,
                 dockerContextPreparer,
-                dockerClient,
+                containerEngineClient,
                 new NoOpLogger());
 
         BuildExecutionOptions options = new BuildExecutionOptions(
@@ -73,15 +72,18 @@ class DefaultContainerBuilderServiceTest {
                 containerFile,
                 outputDirectory,
                 "bnd",
+                "buildah",
+                "podman",
                 ArtifactCoordinate.parse("org.apache.felix:org.apache.felix.framework:7.0.5"),
-                "JavaSE-17",
+                "JavaSE-11",
                 false,
                 true,
                 true,
                 "http://localhost:2375",
                 "v1.43",
                 Duration.ofSeconds(30),
-                "application.jar");
+                "application.jar",
+                "docker-http");
 
         List<ContainerBuildResult> results = service.buildContainers(options);
 
@@ -89,9 +91,9 @@ class DefaultContainerBuilderServiceTest {
         assertEquals("orders:latest", results.get(0).imageTag());
         assertNotNull(results.get(0).containerId());
         assertEquals(executableJar, results.get(0).executableJar());
-        assertEquals("orders:latest", dockerClient.buildRequest.imageTag());
-        assertEquals("orders", dockerClient.createRequest.containerName());
-        assertEquals("created-orders", dockerClient.startedContainerId);
+        assertEquals("orders:latest", containerEngineClient.buildRequest.imageTag());
+        assertEquals("orders", containerEngineClient.createRequest.containerName());
+        assertEquals("created-orders", containerEngineClient.startedContainerId);
         assertEquals(executableJar, executableJarBuilder.lastRequestOutput());
         assertEquals("application.jar", dockerContextPreparer.lastRequest.executableJarEntryName());
     }
@@ -162,21 +164,21 @@ class DefaultContainerBuilderServiceTest {
 
     private static final class FakeDockerContextPreparer implements DockerContextPreparer {
 
-        private final Path archive;
+        private final Path contextDirectory;
         private DockerBuildContextRequest lastRequest;
 
-        private FakeDockerContextPreparer(Path archive) {
-            this.archive = archive;
+        private FakeDockerContextPreparer(Path contextDirectory) {
+            this.contextDirectory = contextDirectory;
         }
 
         @Override
         public Path prepare(DockerBuildContextRequest request) {
             this.lastRequest = request;
-            return archive;
+            return contextDirectory;
         }
     }
 
-    private static final class FakeDockerClient implements DockerClient {
+    private static final class FakeContainerEngineClient implements ContainerEngineClient {
 
         private DockerBuildRequest buildRequest;
         private DockerCreateRequest createRequest;

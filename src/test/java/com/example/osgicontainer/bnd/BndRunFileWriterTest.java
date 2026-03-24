@@ -29,7 +29,7 @@ class BndRunFileWriterTest {
                 tempDir,
                 List.of(new ResolvedArtifact(ArtifactCoordinate.parse("com.acme:orders-app:1.0.0"), bundleJar)),
                 new ResolvedArtifact(ArtifactCoordinate.parse("org.apache.felix:org.apache.felix.framework:7.0.5"), frameworkJar),
-                "JavaSE-17",
+                "JavaSE-11",
                 "bnd",
                 "application.jar");
 

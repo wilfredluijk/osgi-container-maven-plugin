@@ -1,0 +1,20 @@
+package com.example.osgicontainer.docker;
+
+public final class DockerApiResponse {
+
+    private final int statusCode;
+    private final String body;
+
+    public DockerApiResponse(int statusCode, String body) {
+        this.statusCode = statusCode;
+        this.body = body;
+    }
+
+    public int statusCode() {
+        return statusCode;
+    }
+
+    public String body() {
+        return body;
+    }
+}

@@ -3,15 +3,27 @@ package com.example.osgicontainer.util;
 import java.nio.file.Path;
 import java.util.List;
 
-public record ProcessRequest(List<String> command, Path workingDirectory) {
+public final class ProcessRequest {
 
-    public ProcessRequest {
+    private final List<String> command;
+    private final Path workingDirectory;
+
+    public ProcessRequest(List<String> command, Path workingDirectory) {
         if (command == null || command.isEmpty()) {
             throw new IllegalArgumentException("command must not be empty");
         }
         if (workingDirectory == null) {
             throw new IllegalArgumentException("workingDirectory must not be null");
         }
-        command = List.copyOf(command);
+        this.command = List.copyOf(command);
+        this.workingDirectory = workingDirectory;
+    }
+
+    public List<String> command() {
+        return command;
+    }
+
+    public Path workingDirectory() {
+        return workingDirectory;
     }
 }

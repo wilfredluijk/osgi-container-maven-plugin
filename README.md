@@ -5,16 +5,22 @@ This repository contains a Maven plugin that:
 1. Reads a JSON descriptor listing containers and their Maven bundle coordinates.
 2. Resolves those artifacts into the Maven `target` directory.
 3. Generates a `.bndrun` file and shells out to `bnd package` to create an executable jar.
-4. Builds a Docker image from a `Containerfile`/`Dockerfile` by calling the Docker Engine HTTP API directly.
-5. Creates a Docker container from the built image, with optional startup.
+4. Stages a build context directory containing the generated executable jar.
+5. Builds an image from a `Containerfile`/`Dockerfile` using one of three backends:
+   - `docker-http`
+   - `podman-unix`
+   - `buildah`
+6. Creates a container from the built image, with optional startup.
 
 The implementation stays close to plain Java:
 
 - Maven Resolver is used only for artifact resolution inside the plugin.
 - Jackson is used for JSON parsing.
 - `ProcessBuilder` executes the `bnd` CLI from the machine path.
-- `java.net.http.HttpClient` talks to the Docker Engine API.
-- The Docker build context tarball is written with a small in-repo tar writer instead of another archive library.
+- `java.net.http.HttpClient` talks to Docker-compatible HTTP endpoints for the `docker-http` backend.
+- A small Unix-socket HTTP client is used for Podman socket access on Java 11.
+- `ProcessBuilder` is also used for the `buildah` backend and Podman container lifecycle commands in that mode.
+- The HTTP backends write the Docker-compatible build context tarball with a small in-repo tar writer instead of another archive library.
 
 ## Expected JSON
 
@@ -48,7 +54,7 @@ Artifact entries can be either:
 The plugin always copies the generated executable jar into the Docker build context as `application.jar`. Your container file should therefore copy that file, for example:
 
 ```dockerfile
-FROM eclipse-temurin:17-jre
+FROM eclipse-temurin:11-jre
 WORKDIR /opt/app
 COPY application.jar /opt/app/application.jar
 ENTRYPOINT ["java", "-jar", "/opt/app/application.jar"]
@@ -71,10 +77,11 @@ ENTRYPOINT ["java", "-jar", "/opt/app/application.jar"]
     <configuration>
         <descriptorFile>${project.basedir}/containers.json</descriptorFile>
         <containerFile>${project.basedir}/src/main/docker/Containerfile</containerFile>
-        <dockerHost>http://localhost:2375</dockerHost>
-        <dockerApiVersion>v1.43</dockerApiVersion>
+        <containerEngine>podman-unix</containerEngine>
+        <dockerHost>unix:///run/user/1000/podman/podman.sock</dockerHost>
+        <dockerApiVersion>v1.40</dockerApiVersion>
         <frameworkCoordinate>org.apache.felix:org.apache.felix.framework:7.0.5</frameworkCoordinate>
-        <runtimeExecutionEnvironment>JavaSE-17</runtimeExecutionEnvironment>
+        <runtimeExecutionEnvironment>JavaSE-11</runtimeExecutionEnvironment>
         <startContainers>false</startContainers>
     </configuration>
 </plugin>
@@ -82,8 +89,12 @@ ENTRYPOINT ["java", "-jar", "/opt/app/application.jar"]
 
 ## Notes
 
+- The project source is Java 11 compatible.
+- The default backend is `podman-unix`.
 - `bnd` must be available on the machine path.
-- The Docker daemon must be reachable over HTTP(S) or `tcp://...`. This plain-Java implementation intentionally does not add special socket transports for `unix://` or `npipe://`.
+- `containerEngine=docker-http` expects Docker-compatible HTTP over `http://`, `https://`, or `tcp://`.
+- `containerEngine=podman-unix` expects a Podman-compatible `unix://` socket and defaults to Podman's Docker-compatibility API version `v1.40`.
+- `containerEngine=buildah` uses `buildah bud` for image builds and `podman create/start` for container lifecycle.
 - By default the plugin resolves only the artifacts explicitly listed in the JSON. Set `resolveTransitively=true` if you want Maven runtime dependency resolution as well.
 
 ## Reference material

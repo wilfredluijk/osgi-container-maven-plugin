@@ -4,12 +4,12 @@ import com.example.osgicontainer.bnd.BndPackageRequest;
 import com.example.osgicontainer.bnd.ExecutableJarBuildException;
 import com.example.osgicontainer.bnd.ExecutableJarBuilder;
 import com.example.osgicontainer.config.BuildExecutionOptions;
-import com.example.osgicontainer.docker.DockerApiException;
 import com.example.osgicontainer.docker.DockerBuildContextRequest;
 import com.example.osgicontainer.docker.DockerBuildRequest;
-import com.example.osgicontainer.docker.DockerClient;
 import com.example.osgicontainer.docker.DockerContextPreparer;
 import com.example.osgicontainer.docker.DockerCreateRequest;
+import com.example.osgicontainer.engine.ContainerEngineClient;
+import com.example.osgicontainer.engine.ContainerEngineException;
 import com.example.osgicontainer.json.ContainerSpecReader;
 import com.example.osgicontainer.logging.PluginLogger;
 import com.example.osgicontainer.maven.ArtifactResolutionServiceException;
@@ -31,7 +31,7 @@ public final class DefaultContainerBuilderService implements ContainerBuilderSer
     private final ArtifactResolver artifactResolver;
     private final ExecutableJarBuilder executableJarBuilder;
     private final DockerContextPreparer dockerContextPreparer;
-    private final DockerClient dockerClient;
+    private final ContainerEngineClient containerEngineClient;
     private final PluginLogger logger;
 
     public DefaultContainerBuilderService(
@@ -39,13 +39,13 @@ public final class DefaultContainerBuilderService implements ContainerBuilderSer
             ArtifactResolver artifactResolver,
             ExecutableJarBuilder executableJarBuilder,
             DockerContextPreparer dockerContextPreparer,
-            DockerClient dockerClient,
+            ContainerEngineClient containerEngineClient,
             PluginLogger logger) {
         this.containerSpecReader = containerSpecReader;
         this.artifactResolver = artifactResolver;
         this.executableJarBuilder = executableJarBuilder;
         this.dockerContextPreparer = dockerContextPreparer;
-        this.dockerClient = dockerClient;
+        this.containerEngineClient = containerEngineClient;
         this.logger = logger;
     }
 
@@ -97,19 +97,22 @@ public final class DefaultContainerBuilderService implements ContainerBuilderSer
                     options.bndCommand(),
                     options.executableJarName()));
 
-            Path buildContextArchive = dockerContextPreparer.prepare(new DockerBuildContextRequest(
+            Path buildContextDirectory = dockerContextPreparer.prepare(new DockerBuildContextRequest(
                     containerFile,
                     executableJar,
-                    containerWorkDirectory.resolve("docker-context.tar"),
+                    containerWorkDirectory.resolve("image-context"),
                     containerFile.getFileName().toString(),
                     "application.jar"));
 
             String imageTag = container.effectiveImageTag();
-            dockerClient.buildImage(new DockerBuildRequest(imageTag, buildContextArchive, containerFile.getFileName().toString()));
+            containerEngineClient.buildImage(new DockerBuildRequest(
+                    imageTag,
+                    buildContextDirectory,
+                    containerFile.getFileName().toString()));
 
             String containerId = null;
             if (container.shouldCreateContainer(options.createContainers())) {
-                containerId = dockerClient.createContainer(new DockerCreateRequest(
+                containerId = containerEngineClient.createContainer(new DockerCreateRequest(
                         container.effectiveContainerName(),
                         imageTag,
                         container.getEnvironment(),
@@ -117,7 +120,7 @@ public final class DefaultContainerBuilderService implements ContainerBuilderSer
                         container.getCommand()));
 
                 if (container.shouldStartContainer(options.startContainers())) {
-                    dockerClient.startContainer(containerId);
+                    containerEngineClient.startContainer(containerId);
                 }
             }
 
@@ -128,8 +131,8 @@ public final class DefaultContainerBuilderService implements ContainerBuilderSer
             throw new ContainerBuildServiceException("Artifact resolution failed for " + container.getName(), e);
         } catch (ExecutableJarBuildException e) {
             throw new ContainerBuildServiceException("Executable jar build failed for " + container.getName(), e);
-        } catch (DockerApiException e) {
-            throw new ContainerBuildServiceException("Docker build failed for " + container.getName(), e);
+        } catch (ContainerEngineException e) {
+            throw new ContainerBuildServiceException("Container engine step failed for " + container.getName(), e);
         } catch (IllegalArgumentException e) {
             throw new ContainerBuildServiceException("Invalid container configuration for " + container.getName() + ": " + e.getMessage(), e);
         }

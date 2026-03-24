@@ -5,16 +5,24 @@ import com.example.osgicontainer.model.ResolvedArtifact;
 import java.nio.file.Path;
 import java.util.List;
 
-public record BndPackageRequest(
-        String containerName,
-        Path workingDirectory,
-        List<ResolvedArtifact> bundles,
-        ResolvedArtifact framework,
-        String runtimeExecutionEnvironment,
-        String bndCommand,
-        String executableJarName) {
+public final class BndPackageRequest {
 
-    public BndPackageRequest {
+    private final String containerName;
+    private final Path workingDirectory;
+    private final List<ResolvedArtifact> bundles;
+    private final ResolvedArtifact framework;
+    private final String runtimeExecutionEnvironment;
+    private final String bndCommand;
+    private final String executableJarName;
+
+    public BndPackageRequest(
+            String containerName,
+            Path workingDirectory,
+            List<ResolvedArtifact> bundles,
+            ResolvedArtifact framework,
+            String runtimeExecutionEnvironment,
+            String bndCommand,
+            String executableJarName) {
         if (containerName == null || containerName.isBlank()) {
             throw new IllegalArgumentException("containerName must not be blank");
         }
@@ -36,6 +44,40 @@ public record BndPackageRequest(
         if (executableJarName == null || executableJarName.isBlank()) {
             throw new IllegalArgumentException("executableJarName must not be blank");
         }
-        bundles = List.copyOf(bundles);
+        this.containerName = containerName;
+        this.workingDirectory = workingDirectory;
+        this.bundles = List.copyOf(bundles);
+        this.framework = framework;
+        this.runtimeExecutionEnvironment = runtimeExecutionEnvironment;
+        this.bndCommand = bndCommand;
+        this.executableJarName = executableJarName;
+    }
+
+    public String containerName() {
+        return containerName;
+    }
+
+    public Path workingDirectory() {
+        return workingDirectory;
+    }
+
+    public List<ResolvedArtifact> bundles() {
+        return bundles;
+    }
+
+    public ResolvedArtifact framework() {
+        return framework;
+    }
+
+    public String runtimeExecutionEnvironment() {
+        return runtimeExecutionEnvironment;
+    }
+
+    public String bndCommand() {
+        return bndCommand;
+    }
+
+    public String executableJarName() {
+        return executableJarName;
     }
 }

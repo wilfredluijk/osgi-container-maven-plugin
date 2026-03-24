@@ -3,12 +3,15 @@ package com.example.osgicontainer;
 import com.example.osgicontainer.bnd.BndExecutableJarBuilder;
 import com.example.osgicontainer.bnd.BndRunFileWriter;
 import com.example.osgicontainer.bnd.ExecutableJarBuilder;
+import com.example.osgicontainer.buildah.BuildahContainerEngineClient;
 import com.example.osgicontainer.config.BuildExecutionOptions;
 import com.example.osgicontainer.docker.DockerBuildContextPreparer;
-import com.example.osgicontainer.docker.DockerClient;
 import com.example.osgicontainer.docker.DockerClientConfig;
 import com.example.osgicontainer.docker.DockerContextPreparer;
 import com.example.osgicontainer.docker.HttpDockerClient;
+import com.example.osgicontainer.docker.PodmanUnixSocketDockerClient;
+import com.example.osgicontainer.engine.ContainerEngineClient;
+import com.example.osgicontainer.engine.ContainerEngineType;
 import com.example.osgicontainer.json.ContainerSpecReader;
 import com.example.osgicontainer.json.JacksonContainerSpecReader;
 import com.example.osgicontainer.json.JsonMapperFactory;
@@ -57,7 +60,7 @@ public final class BuildContainersMojo extends AbstractMojo {
             defaultValue = "org.apache.felix:org.apache.felix.framework:7.0.5")
     private String frameworkCoordinate;
 
-    @Parameter(property = "osgi.container.runtimeExecutionEnvironment", defaultValue = "JavaSE-17")
+    @Parameter(property = "osgi.container.runtimeExecutionEnvironment", defaultValue = "JavaSE-11")
     private String runtimeExecutionEnvironment;
 
     @Parameter(property = "osgi.container.resolveTransitively", defaultValue = "false")
@@ -83,6 +86,15 @@ public final class BuildContainersMojo extends AbstractMojo {
 
     @Parameter(property = "osgi.container.bndCommand", defaultValue = "bnd")
     private String bndCommand;
+
+    @Parameter(property = "osgi.container.buildahCommand", defaultValue = "buildah")
+    private String buildahCommand;
+
+    @Parameter(property = "osgi.container.podmanCommand", defaultValue = "podman")
+    private String podmanCommand;
+
+    @Parameter(property = "osgi.container.containerEngine", defaultValue = "podman-unix")
+    private String containerEngine;
 
     @Parameter(defaultValue = "${project.basedir}", readonly = true, required = true)
     private File projectBaseDirectory;
@@ -114,22 +126,14 @@ public final class BuildContainersMojo extends AbstractMojo {
                     processRunner,
                     new BndRunFileWriter(),
                     logger);
-            DockerContextPreparer dockerContextPreparer = new DockerBuildContextPreparer(
-                    new SimpleTarArchiveWriter(),
-                    logger);
-            DockerClient dockerClient = new HttpDockerClient(
-                    HttpClient.newBuilder()
-                            .connectTimeout(options.dockerConnectTimeout())
-                            .build(),
-                    DockerClientConfig.from(options.dockerHost(), options.dockerApiVersion(), options.dockerConnectTimeout()),
-                    JsonMapperFactory.create(),
-                    logger);
+            DockerContextPreparer dockerContextPreparer = new DockerBuildContextPreparer(logger);
+            ContainerEngineClient containerEngineClient = createContainerEngineClient(options, processRunner, logger);
             ContainerBuilderService containerBuilderService = new DefaultContainerBuilderService(
                     containerSpecReader,
                     artifactResolver,
                     executableJarBuilder,
                     dockerContextPreparer,
-                    dockerClient,
+                    containerEngineClient,
                     logger);
 
             List<ContainerBuildResult> results = containerBuilderService.buildContainers(options);
@@ -157,6 +161,8 @@ public final class BuildContainersMojo extends AbstractMojo {
                 defaultContainerFile,
                 targetDirectory,
                 bndCommand,
+                buildahCommand,
+                podmanCommand,
                 ArtifactCoordinate.parse(frameworkCoordinate),
                 runtimeExecutionEnvironment,
                 resolveTransitively,
@@ -165,7 +171,8 @@ public final class BuildContainersMojo extends AbstractMojo {
                 dockerHost,
                 dockerApiVersion,
                 Duration.ofSeconds(dockerConnectTimeoutSeconds),
-                executableJarName);
+                executableJarName,
+                containerEngine);
     }
 
     private void validateInputFiles(BuildExecutionOptions options) throws MojoExecutionException {
@@ -183,5 +190,45 @@ public final class BuildContainersMojo extends AbstractMojo {
             return path.normalize();
         }
         return projectBaseDirectory.toPath().resolve(path).normalize();
+    }
+
+    private ContainerEngineClient createContainerEngineClient(
+            BuildExecutionOptions options,
+            ProcessRunner processRunner,
+            PluginLogger logger) {
+        ContainerEngineType engineType = ContainerEngineType.from(options.containerEngine());
+        SimpleTarArchiveWriter tarArchiveWriter = new SimpleTarArchiveWriter();
+
+        switch (engineType) {
+            case DOCKER_HTTP:
+                return new HttpDockerClient(
+                        HttpClient.newBuilder()
+                                .connectTimeout(options.dockerConnectTimeout())
+                                .build(),
+                        DockerClientConfig.fromHttpHost(
+                                options.dockerHost(),
+                                options.dockerApiVersion(),
+                                options.dockerConnectTimeout()),
+                        JsonMapperFactory.create(),
+                        tarArchiveWriter,
+                        logger);
+            case PODMAN_UNIX:
+                return new PodmanUnixSocketDockerClient(
+                        DockerClientConfig.fromPodmanUnixSocket(
+                                options.dockerHost(),
+                                options.dockerApiVersion(),
+                                options.dockerConnectTimeout()),
+                        JsonMapperFactory.create(),
+                        tarArchiveWriter,
+                        logger);
+            case BUILDAH:
+                return new BuildahContainerEngineClient(
+                        processRunner,
+                        logger,
+                        options.buildahCommand(),
+                        options.podmanCommand());
+            default:
+                throw new IllegalArgumentException("Unsupported container engine " + engineType.configValue());
+        }
     }
 }
